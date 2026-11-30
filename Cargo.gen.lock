@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "cargo_lock_sha256": "03835f9aa54eb83b166b571028a869dfe61e6c31427c633bc4461e9369952102",
+  "cargo_lock_sha256": "e4ebf86a8727e9301c7c08eaa988f71d613e22defefd7b83d2bb574ffff985de",
   "manifest_sha256": {
-    "Cargo.toml": "7fcb354d09e2bb891d518833b16ad9f255813a43cbb734479f572a802dad321e"
+    "Cargo.toml": "4a811d733e02c1dac86808985a8aed9c139186d729b5f38b7564bcbbec53cfcc"
   },
   "target_resolves": {
     "base": {
@@ -10,7 +10,7 @@
         "runtime_dependencies": [
           {
             "name": "iac_forge",
-            "package_key": "iac-forge-0.1.7",
+            "package_key": "iac-forge-0.2.0",
             "kind": "normal",
             "features": [],
             "uses_default_features": true,
@@ -42,7 +42,7 @@
           },
           {
             "name": "toml",
-            "package_key": "toml-0.8.23",
+            "package_key": "toml-1.2.3+spec-1.1.0",
             "kind": "normal",
             "features": [],
             "uses_default_features": true,
@@ -278,7 +278,7 @@
         "build_dependencies": [],
         "features": []
       },
-      "iac-forge-0.1.7": {
+      "iac-forge-0.2.0": {
         "runtime_dependencies": [
           {
             "name": "blake3",
@@ -354,7 +354,7 @@
           },
           {
             "name": "toml",
-            "package_key": "toml-0.8.23",
+            "package_key": "toml-1.2.3+spec-1.1.0",
             "kind": "normal",
             "features": [],
             "uses_default_features": true,
@@ -734,6 +734,7 @@
         "runtime_dependencies": [],
         "build_dependencies": [],
         "features": [
+          "alloc",
           "result",
           "std"
         ]
@@ -891,14 +892,14 @@
         "build_dependencies": [],
         "features": []
       },
-      "serde_spanned-0.6.9": {
+      "serde_spanned-1.1.3": {
         "runtime_dependencies": [
           {
-            "name": "serde",
-            "package_key": "serde-1.0.229",
+            "name": "serde_core",
+            "package_key": "serde_core-1.0.229",
             "kind": "normal",
             "features": [],
-            "uses_default_features": true,
+            "uses_default_features": false,
             "optional": true,
             "target": null,
             "tree": "target"
@@ -906,7 +907,9 @@
         ],
         "build_dependencies": [],
         "features": [
-          "serde"
+          "alloc",
+          "serde",
+          "std"
         ]
       },
       "shlex-2.0.1": {
@@ -1068,49 +1071,73 @@
         "build_dependencies": [],
         "features": []
       },
-      "toml-0.8.23": {
+      "toml-1.2.3+spec-1.1.0": {
         "runtime_dependencies": [
           {
-            "name": "serde",
-            "package_key": "serde-1.0.229",
+            "name": "serde_core",
+            "package_key": "serde_core-1.0.229",
             "kind": "normal",
-            "features": [],
-            "uses_default_features": true,
-            "optional": false,
+            "features": [
+              "alloc"
+            ],
+            "uses_default_features": false,
+            "optional": true,
             "target": null,
             "tree": "target"
           },
           {
             "name": "serde_spanned",
-            "package_key": "serde_spanned-0.6.9",
+            "package_key": "serde_spanned-1.1.3",
             "kind": "normal",
             "features": [
-              "serde"
+              "alloc"
             ],
-            "uses_default_features": true,
+            "uses_default_features": false,
             "optional": false,
             "target": null,
             "tree": "target"
           },
           {
             "name": "toml_datetime",
-            "package_key": "toml_datetime-0.6.11",
+            "package_key": "toml_datetime-1.1.3+spec-1.1.0",
             "kind": "normal",
             "features": [
-              "serde"
+              "alloc"
             ],
-            "uses_default_features": true,
+            "uses_default_features": false,
             "optional": false,
             "target": null,
             "tree": "target"
           },
           {
-            "name": "toml_edit",
-            "package_key": "toml_edit-0.22.27",
+            "name": "toml_parser",
+            "package_key": "toml_parser-1.1.7+spec-1.1.0",
             "kind": "normal",
             "features": [
-              "serde"
+              "alloc"
             ],
+            "uses_default_features": false,
+            "optional": true,
+            "target": null,
+            "tree": "target"
+          },
+          {
+            "name": "toml_writer",
+            "package_key": "toml_writer-1.2.0+spec-1.1.0",
+            "kind": "normal",
+            "features": [
+              "alloc"
+            ],
+            "uses_default_features": false,
+            "optional": true,
+            "target": null,
+            "tree": "target"
+          },
+          {
+            "name": "winnow",
+            "package_key": "winnow-1.0.5",
+            "kind": "normal",
+            "features": [],
             "uses_default_features": false,
             "optional": true,
             "target": null,
@@ -1121,17 +1148,19 @@
         "features": [
           "default",
           "display",
-          "parse"
+          "parse",
+          "serde",
+          "std"
         ]
       },
-      "toml_datetime-0.6.11": {
+      "toml_datetime-1.1.3+spec-1.1.0": {
         "runtime_dependencies": [
           {
-            "name": "serde",
-            "package_key": "serde-1.0.229",
+            "name": "serde_core",
+            "package_key": "serde_core-1.0.229",
             "kind": "normal",
             "features": [],
-            "uses_default_features": true,
+            "uses_default_features": false,
             "optional": true,
             "target": null,
             "tree": "target"
@@ -1139,89 +1168,35 @@
         ],
         "build_dependencies": [],
         "features": [
-          "serde"
+          "alloc",
+          "serde",
+          "std"
         ]
       },
-      "toml_edit-0.22.27": {
+      "toml_parser-1.1.7+spec-1.1.0": {
         "runtime_dependencies": [
-          {
-            "name": "indexmap",
-            "package_key": "indexmap-2.14.2",
-            "kind": "normal",
-            "features": [
-              "std"
-            ],
-            "uses_default_features": true,
-            "optional": false,
-            "target": null,
-            "tree": "target"
-          },
-          {
-            "name": "serde",
-            "package_key": "serde-1.0.229",
-            "kind": "normal",
-            "features": [],
-            "uses_default_features": true,
-            "optional": true,
-            "target": null,
-            "tree": "target"
-          },
-          {
-            "name": "serde_spanned",
-            "package_key": "serde_spanned-0.6.9",
-            "kind": "normal",
-            "features": [
-              "serde"
-            ],
-            "uses_default_features": true,
-            "optional": true,
-            "target": null,
-            "tree": "target"
-          },
-          {
-            "name": "toml_datetime",
-            "package_key": "toml_datetime-0.6.11",
-            "kind": "normal",
-            "features": [],
-            "uses_default_features": true,
-            "optional": false,
-            "target": null,
-            "tree": "target"
-          },
-          {
-            "name": "toml_write",
-            "package_key": "toml_write-0.1.2",
-            "kind": "normal",
-            "features": [],
-            "uses_default_features": true,
-            "optional": true,
-            "target": null,
-            "tree": "target"
-          },
           {
             "name": "winnow",
-            "package_key": "winnow-0.7.15",
+            "package_key": "winnow-1.0.5",
             "kind": "normal",
             "features": [],
-            "uses_default_features": true,
-            "optional": true,
+            "uses_default_features": false,
+            "optional": false,
             "target": null,
             "tree": "target"
           }
         ],
         "build_dependencies": [],
         "features": [
-          "display",
-          "parse",
-          "serde"
+          "alloc",
+          "std"
         ]
       },
-      "toml_write-0.1.2": {
+      "toml_writer-1.2.0+spec-1.1.0": {
         "runtime_dependencies": [],
         "build_dependencies": [],
         "features": [
           "alloc",
-          "default",
           "std"
         ]
       },
@@ -1235,14 +1210,10 @@
         "build_dependencies": [],
         "features": []
       },
-      "winnow-0.7.15": {
+      "winnow-1.0.5": {
         "runtime_dependencies": [],
         "build_dependencies": [],
-        "features": [
-          "alloc",
-          "default",
-          "std"
-        ]
+        "features": []
       },
       "yansi-1.0.1": {
         "runtime_dependencies": [],
@@ -2282,7 +2253,7 @@
     "hashbrown-0.17.2": {
       "edition": "2024"
     },
-    "iac-forge-0.1.7": {
+    "iac-forge-0.2.0": {
       "edition": "2024"
     },
     "indexmap-2.14.2": {
@@ -2358,8 +2329,8 @@
     "serde_norway-0.9.42": {
       "edition": "2021"
     },
-    "serde_spanned-0.6.9": {
-      "edition": "2021"
+    "serde_spanned-1.1.3": {
+      "edition": "2024"
     },
     "shlex-2.0.1": {
       "edition": "2018"
@@ -2378,17 +2349,17 @@
       "edition": "2021",
       "proc_macro": true
     },
-    "toml-0.8.23": {
-      "edition": "2021"
+    "toml-1.2.3+spec-1.1.0": {
+      "edition": "2024"
     },
-    "toml_datetime-0.6.11": {
-      "edition": "2021"
+    "toml_datetime-1.1.3+spec-1.1.0": {
+      "edition": "2024"
     },
-    "toml_edit-0.22.27": {
-      "edition": "2021"
+    "toml_parser-1.1.7+spec-1.1.0": {
+      "edition": "2024"
     },
-    "toml_write-0.1.2": {
-      "edition": "2021"
+    "toml_writer-1.2.0+spec-1.1.0": {
+      "edition": "2024"
     },
     "unicode-ident-1.0.27": {
       "edition": "2021"
@@ -2406,7 +2377,7 @@
         }
       ]
     },
-    "winnow-0.7.15": {
+    "winnow-1.0.5": {
       "edition": "2021"
     },
     "yansi-1.0.1": {
