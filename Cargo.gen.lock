@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "cargo_lock_sha256": "74c6465ca846cef6fe18a7ad3bb49095f146c64630dadec03f40d37fadc558fd",
+  "cargo_lock_sha256": "03835f9aa54eb83b166b571028a869dfe61e6c31427c633bc4461e9369952102",
   "manifest_sha256": {
-    "Cargo.toml": "c199b24a702294b3b3ffa0138a42a12acc9c9d69ba2eb65bebc119a720e708e2"
+    "Cargo.toml": "7fcb354d09e2bb891d518833b16ad9f255813a43cbb734479f572a802dad321e"
   },
   "target_resolves": {
     "base": {
-      "ansible-forge-0.1.8": {
+      "ansible-forge-0.1.9": {
         "runtime_dependencies": [
           {
             "name": "iac_forge",
@@ -2230,7 +2230,7 @@
     }
   },
   "per_crate": {
-    "ansible-forge-0.1.8": {
+    "ansible-forge-0.1.9": {
       "edition": "2024",
       "lib_target": {
         "name": "ansible_forge",
