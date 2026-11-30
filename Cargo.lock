@@ -124,9 +124,9 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
 name = "iac-forge"
-version = "0.1.5"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d7debe94753bde9ad1d60735d39aa96af70e98e19cac8df295d41408de29703"
+checksum = "1441d88a8c764aa0440e6fba5bae9f922b0c98a60e617b8d8917079d250d0864"
 dependencies = [
  "blake3",
  "meimei",
