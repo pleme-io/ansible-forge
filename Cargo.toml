@@ -16,7 +16,7 @@ keywords = ["ansible", "codegen", "iac", "module"]
 pedantic = "warn"
 
 [dependencies]
-iac-forge = "0.2"
+iac-forge = "0.2.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Used to read the per-backend `platform_config` table (e.g. the Galaxy
@@ -28,7 +28,7 @@ pretty_assertions = "1.4.1"
 tempfile = "3"
 # Direct access to the OpenAPI parser for the end-to-end TOML walk test.
 # iac-forge takes a &openapi_forge::Spec but doesn't re-export it.
-openapi-forge = "0.1"
+openapi-forge = "0.1.10"
 
 [profile.release]
 codegen-units = 1
