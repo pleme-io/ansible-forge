@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "cargo_lock_sha256": "e4ebf86a8727e9301c7c08eaa988f71d613e22defefd7b83d2bb574ffff985de",
+  "cargo_lock_sha256": "73909a725738ddcbe691a15e09b26ad1711e1b054a35c1294449a529cf644397",
   "manifest_sha256": {
-    "Cargo.toml": "4a811d733e02c1dac86808985a8aed9c139186d729b5f38b7564bcbbec53cfcc"
+    "Cargo.toml": "be4039d699366b968e590e2dadab5a508fb70c98d641a14eaf2e11ecc95ef6e7"
   },
   "target_resolves": {
     "base": {
-      "ansible-forge-0.1.9": {
+      "ansible-forge-0.1.10": {
         "runtime_dependencies": [
           {
             "name": "iac_forge",
@@ -282,7 +282,7 @@
         "runtime_dependencies": [
           {
             "name": "blake3",
-            "package_key": "blake3-1.8.8",
+            "package_key": "blake3-1.8.9",
             "kind": "normal",
             "features": [],
             "uses_default_features": true,
@@ -1233,7 +1233,7 @@
     "targets": {
       "aarch64-apple-darwin": {
         "overrides": {
-          "blake3-1.8.8": {
+          "blake3-1.8.9": {
             "runtime_dependencies": [
               {
                 "name": "arrayvec",
@@ -1358,7 +1358,7 @@
       },
       "aarch64-unknown-linux-gnu": {
         "overrides": {
-          "blake3-1.8.8": {
+          "blake3-1.8.9": {
             "runtime_dependencies": [
               {
                 "name": "arrayvec",
@@ -1526,7 +1526,7 @@
       },
       "aarch64-unknown-linux-musl": {
         "overrides": {
-          "blake3-1.8.8": {
+          "blake3-1.8.9": {
             "runtime_dependencies": [
               {
                 "name": "arrayvec",
@@ -1694,7 +1694,7 @@
       },
       "x86_64-apple-darwin": {
         "overrides": {
-          "blake3-1.8.8": {
+          "blake3-1.8.9": {
             "runtime_dependencies": [
               {
                 "name": "arrayvec",
@@ -1834,7 +1834,7 @@
       },
       "x86_64-unknown-linux-gnu": {
         "overrides": {
-          "blake3-1.8.8": {
+          "blake3-1.8.9": {
             "runtime_dependencies": [
               {
                 "name": "arrayvec",
@@ -2017,7 +2017,7 @@
       },
       "x86_64-unknown-linux-musl": {
         "overrides": {
-          "blake3-1.8.8": {
+          "blake3-1.8.9": {
             "runtime_dependencies": [
               {
                 "name": "arrayvec",
@@ -2201,7 +2201,7 @@
     }
   },
   "per_crate": {
-    "ansible-forge-0.1.9": {
+    "ansible-forge-0.1.10": {
       "edition": "2024",
       "lib_target": {
         "name": "ansible_forge",
@@ -2214,7 +2214,7 @@
     "bitflags-2.13.2": {
       "edition": "2021"
     },
-    "blake3-1.8.8": {
+    "blake3-1.8.9": {
       "edition": "2024",
       "build_script": "build.rs"
     },
