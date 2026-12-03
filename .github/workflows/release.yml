@@ -32,9 +32,13 @@ permissions:
   contents: write   # required to cut the GitHub Release
 
 jobs:
+  resolve:
+    uses: pleme-io/substrate/.github/workflows/runner-resolve.yml@main
+
   publish_crate:
     name: package + publish
-    runs-on: ubuntu-latest
+    needs: resolve
+    runs-on: ${{ needs.resolve.outputs.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -42,18 +46,11 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache cargo registry
-        uses: actions/cache@v6
+      - name: Rust tests as nix checks
+        uses: pleme-io/actions/nix-rust-tests@main
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
-
-      - name: cargo test --lib
-        run: cargo test --lib --verbose
+          min-passed: "1"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: cargo package (no-verify; iac-forge git dep is not crates.io-publishable)
         run: cargo package --no-verify --allow-dirty
