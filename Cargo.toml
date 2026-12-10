@@ -36,7 +36,7 @@ tempfile = "3"
 openapi-forge = "0.1.10"
 
 [patch.crates-io]
-iac-forge = { git = "https://github.com/pleme-io/iac-forge", rev = "e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f" }
+iac-forge = { git = "https://github.com/pleme-io/iac-forge", rev = "63a442e5716a68816790651d4a5528503e0dc7ab" }
 
 [profile.release]
 codegen-units = 1

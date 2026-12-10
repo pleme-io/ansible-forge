@@ -160,7 +160,36 @@ __metaclass__ = type";
 
 /// Whether an attribute is a user-facing input (not purely computed).
 fn is_input_attr(attr: &IacAttribute) -> bool {
-    !attr.computed || attr.required
+    attr.is_noop() || !attr.computed || attr.required
+}
+
+fn option_description(attr: &IacAttribute) -> String {
+    match attr.deprecation_message() {
+        Some(msg) if attr.description.trim().is_empty() => msg,
+        Some(msg) => format!("{msg}. {}", attr.description),
+        None => attr.description.clone(),
+    }
+}
+
+fn render_noop_kwarg(attrs: &[IacAttribute], collection: &str) -> String {
+    let entries: Vec<String> = attrs
+        .iter()
+        .filter_map(|attr| {
+            let marker = attr.noop.as_ref()?;
+            let msg = attr.deprecation_message()?;
+            Some(format!(
+                "{}: {{'msg': {}, 'version': {}, 'collection_name': {}}}",
+                py_str(&attr.canonical_name),
+                py_str(&msg),
+                py_str(&marker.removed_in),
+                py_str(collection),
+            ))
+        })
+        .collect();
+    if entries.is_empty() {
+        return String::new();
+    }
+    format!("\n        noop={{{}}},", entries.join(", "))
 }
 
 /// Sanitize a description string for embedding inside a YAML double-
@@ -200,7 +229,7 @@ fn build_options_yaml(attrs: &[IacAttribute], aliases: &BTreeMap<String, Vec<Str
         }
         lines.push(format!(
             "      description: \"{}\"",
-            escape_yaml_double_quoted_description(&attr.description)
+            escape_yaml_double_quoted_description(&option_description(attr))
         ));
         lines.push(format!("      type: {}", attr.iac_type.ansible_type()));
         if attr.required {
@@ -233,7 +262,7 @@ fn build_options_yaml(attrs: &[IacAttribute], aliases: &BTreeMap<String, Vec<Str
 fn build_return_yaml(attrs: &[IacAttribute]) -> String {
     let block: String = attrs
         .iter()
-        .filter(|a| a.computed)
+        .filter(|a| a.computed && !a.is_noop())
         .flat_map(|attr| {
             [
                 format!("{}:", attr.canonical_name),
@@ -580,7 +609,11 @@ pub fn generate_resource_module_with(
         namespace,
         provider_name,
         author,
-        &render_required_if(&extras.required_if),
+        &format!(
+            "{}{}",
+            render_required_if(&extras.required_if),
+            render_noop_kwarg(&resource.attributes, &format!("{namespace}.{provider_name}"))
+        ),
     )
 }
 
@@ -642,6 +675,7 @@ pub fn generate_action_module_with(
     // emitting `'no_log': True` on the argspec entries themselves.
     let import_path =
         format!("ansible_collections.{namespace}.{provider_name}.plugins.module_utils.akeyless_client");
+    let noop_kwarg = render_noop_kwarg(&action.attributes, &format!("{namespace}.{provider_name}"));
     format!(
         r#"{header}
 
@@ -684,7 +718,7 @@ argument_spec = {{
 def main():
     run_action_module(
         argument_spec=argument_spec,
-        sdk_call=({model_class:?}, {method_name:?}),
+        sdk_call=({model_class:?}, {method_name:?}),{noop_kwarg}
     )
 
 
@@ -720,6 +754,7 @@ pub fn generate_data_source_module(
     let read_method = python_sdk_method_name(&ds.read_schema);
     let import_path =
         format!("ansible_collections.{namespace}.{provider_name}.plugins.module_utils.akeyless_client");
+    let noop_kwarg = render_noop_kwarg(&ds.attributes, &format!("{namespace}.{provider_name}"));
     format!(
         r#"{header}
 
@@ -759,7 +794,7 @@ argument_spec = {{
 def main():
     run_info_module(
         argument_spec=argument_spec,
-        sdk_call=({read_class:?}, {read_method:?}),
+        sdk_call=({read_class:?}, {read_method:?}),{noop_kwarg}
     )
 
 
@@ -1017,6 +1052,7 @@ mod tests {
             enum_values: Some(vec!["y".into()]),
             read_path: None,
             update_only: false,
+            noop: None,
         };
         assert_eq!(effective_choices(&attr).unwrap(), &["x".to_string()]);
     }
@@ -1033,6 +1069,7 @@ mod tests {
             enum_values: Some(vec!["a".into(), "b".into()]),
             read_path: None,
             update_only: false,
+            noop: None,
         };
         assert_eq!(effective_choices(&attr).unwrap(), &["a".to_string(), "b".to_string()]);
     }
@@ -1049,6 +1086,7 @@ mod tests {
             enum_values: None,
             read_path: None,
             update_only: false,
+            noop: None,
         };
         assert!(effective_choices(&attr).is_none());
     }
@@ -1125,6 +1163,7 @@ mod tests {
                 enum_values: None,
                 read_path: None,
                 update_only: false,
+                noop: None,
             }],
             read_mapping: std::collections::BTreeMap::new(),
         };
@@ -1212,6 +1251,7 @@ mod tests {
                 enum_values: None,
                 read_path: None,
                 update_only: false,
+                noop: None,
             }],
             read_mapping: std::collections::BTreeMap::new(),
         };
@@ -1398,6 +1438,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "int_field".to_string(),
@@ -1406,6 +1447,7 @@ mod tests {
                     iac_type: IacType::Integer,
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "float_field".to_string(),
@@ -1414,6 +1456,7 @@ mod tests {
                     iac_type: IacType::Float,
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "bool_field".to_string(),
@@ -1422,6 +1465,7 @@ mod tests {
                     iac_type: IacType::Boolean,
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "list_field".to_string(),
@@ -1430,6 +1474,7 @@ mod tests {
                     iac_type: IacType::List(Box::new(IacType::String)),
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "set_field".to_string(),
@@ -1438,6 +1483,7 @@ mod tests {
                     iac_type: IacType::Set(Box::new(IacType::Integer)),
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "map_field".to_string(),
@@ -1446,6 +1492,7 @@ mod tests {
                     iac_type: IacType::Map(Box::new(IacType::String)),
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "obj_field".to_string(),
@@ -1454,6 +1501,7 @@ mod tests {
                     iac_type: IacType::Object { name: "Obj".to_string(), fields: vec![] },
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "enum_field".to_string(),
@@ -1465,6 +1513,7 @@ mod tests {
                     },
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "any_field".to_string(),
@@ -1473,6 +1522,7 @@ mod tests {
                     iac_type: IacType::Any,
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             identity: IdentityInfo {
@@ -1569,6 +1619,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "permissions".to_string(),
@@ -1577,6 +1628,7 @@ mod tests {
                     iac_type: IacType::List(Box::new(IacType::String)),
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             read_mapping: std::collections::BTreeMap::new(),
@@ -1760,6 +1812,7 @@ mod tests {
                 },
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "mode".to_string(),
@@ -1799,6 +1852,7 @@ mod tests {
                     iac_type: IacType::Integer,
                     required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "rate".to_string(),
@@ -1807,6 +1861,7 @@ mod tests {
                     iac_type: IacType::Float,
                     required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "enabled".to_string(),
@@ -1815,6 +1870,7 @@ mod tests {
                     iac_type: IacType::Boolean,
                     required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             identity: IdentityInfo {
@@ -1847,6 +1903,7 @@ mod tests {
             iac_type: IacType::String,
             required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: true,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         });
         resource.attributes.push(IacAttribute {
             api_name: "zone".to_string(),
@@ -1855,6 +1912,7 @@ mod tests {
             iac_type: IacType::String,
             required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: true,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         });
 
         let output = generate_resource_module(&resource, "test", "akeyless", "pleme-io (@pleme-io)");
@@ -1890,6 +1948,7 @@ mod tests {
                 },
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "status".to_string(),
@@ -1930,6 +1989,7 @@ mod tests {
                 iac_type: IacType::List(Box::new(IacType::String)),
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "tags".to_string(),
@@ -1970,6 +2030,7 @@ mod tests {
                 iac_type: IacType::Map(Box::new(IacType::String)),
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "metadata".to_string(),
@@ -2010,6 +2071,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "label".to_string(),
@@ -2050,6 +2112,7 @@ mod tests {
                 default_value: None,
                 enum_values: Some(vec!["free".to_string(), "pro".to_string(), "enterprise".to_string()]),
                 read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "tier".to_string(),
@@ -2101,6 +2164,7 @@ mod tests {
                 default_value: None,
                 enum_values: Some(vec!["low".to_string(), "high".to_string()]),
                 read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "level".to_string(),
@@ -2143,6 +2207,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: true, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "gen_id".to_string(),
@@ -2151,6 +2216,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             identity: IdentityInfo {
@@ -2200,6 +2266,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "field".to_string(),
@@ -2245,6 +2312,7 @@ mod tests {
                     iac_type: IacType::List(Box::new(IacType::Integer)),
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "bool_set".to_string(),
@@ -2253,6 +2321,7 @@ mod tests {
                     iac_type: IacType::Set(Box::new(IacType::Boolean)),
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "dict_list".to_string(),
@@ -2261,6 +2330,7 @@ mod tests {
                     iac_type: IacType::List(Box::new(IacType::Map(Box::new(IacType::String)))),
                     required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             identity: IdentityInfo {
@@ -2293,6 +2363,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "password".to_string(),
@@ -2301,6 +2372,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: true, optional: false, computed: false, sensitive: true, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             read_mapping: std::collections::BTreeMap::new(),
@@ -2335,6 +2407,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "size".to_string(),
@@ -2343,6 +2416,7 @@ mod tests {
                     iac_type: IacType::Integer,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "enabled".to_string(),
@@ -2351,6 +2425,7 @@ mod tests {
                     iac_type: IacType::Boolean,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             read_mapping: std::collections::BTreeMap::new(),
@@ -2435,6 +2510,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "created_at".to_string(),
@@ -2443,6 +2519,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             identity: IdentityInfo {
@@ -2511,6 +2588,7 @@ mod tests {
                 },
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             read_mapping: std::collections::BTreeMap::new(),
         };
@@ -2655,6 +2733,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: true, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "api_key".to_string(),
@@ -2696,6 +2775,7 @@ mod tests {
                     iac_type: IacType::Integer,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "active".to_string(),
@@ -2704,6 +2784,7 @@ mod tests {
                     iac_type: IacType::Boolean,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "tags".to_string(),
@@ -2712,6 +2793,7 @@ mod tests {
                     iac_type: IacType::List(Box::new(IacType::String)),
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             identity: IdentityInfo {
@@ -2756,6 +2838,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
                 IacAttribute {
                     api_name: "server_set".to_string(),
@@ -2764,6 +2847,7 @@ mod tests {
                     iac_type: IacType::String,
                     required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                     default_value: None, enum_values: None, read_path: None, update_only: false,
+                    noop: None,
                 },
             ],
             identity: IdentityInfo {
@@ -2790,6 +2874,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
             IacAttribute {
                 api_name: "auto_id".to_string(),
@@ -2798,6 +2883,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
         ];
         let yaml = build_options_yaml(&attrs, &BTreeMap::new());
@@ -2820,6 +2906,7 @@ mod tests {
             iac_type: IacType::String,
             required: true, optional: false, computed: false, sensitive: true, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         assert!(
@@ -2838,6 +2925,7 @@ mod tests {
             iac_type: IacType::List(Box::new(IacType::Integer)),
             required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         assert!(yaml.contains("type: list"));
@@ -2877,6 +2965,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
             IacAttribute {
                 api_name: "name".to_string(),
@@ -2885,6 +2974,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
         ];
         let yaml = build_return_yaml(&attrs);
@@ -2903,6 +2993,7 @@ mod tests {
             iac_type: IacType::String,
             required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let yaml = build_return_yaml(&attrs);
         assert!(yaml.contains("# No computed fields"));
@@ -2917,6 +3008,7 @@ mod tests {
             iac_type: IacType::String,
             required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let yaml = build_return_yaml(&attrs);
         assert!(yaml.contains("A 'special' note"), "double quotes in description should be escaped");
@@ -2932,6 +3024,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
             IacAttribute {
                 api_name: "port".to_string(),
@@ -2940,6 +3033,7 @@ mod tests {
                 iac_type: IacType::Integer,
                 required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
             IacAttribute {
                 api_name: "token".to_string(),
@@ -2948,6 +3042,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: true, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
         ];
         let spec = build_argument_spec(&attrs, &BTreeMap::new());
@@ -2965,6 +3060,7 @@ mod tests {
             iac_type: IacType::String,
             required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let spec = build_argument_spec(&attrs, &BTreeMap::new());
         assert!(spec.is_empty(), "computed-only field should not appear in argument_spec");
@@ -2982,6 +3078,7 @@ mod tests {
             },
             required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let spec = build_argument_spec(&attrs, &BTreeMap::new());
         assert!(spec.contains("'choices': ['fast', 'slow']"));
@@ -3013,6 +3110,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: true,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
             IacAttribute {
                 api_name: "name".to_string(),
@@ -3021,6 +3119,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
         ];
         let names = resource.immutable_attribute_names();
@@ -3037,6 +3136,7 @@ mod tests {
             iac_type: IacType::String,
             required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let names = resource.immutable_attribute_names();
         assert!(names.is_empty());
@@ -3052,6 +3152,7 @@ mod tests {
             iac_type: IacType::String,
             required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
+            noop: None,
         }];
         let comment = immutable_fields_comment(&resource);
         assert!(comment.is_empty());
@@ -3068,6 +3169,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: true,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
             IacAttribute {
                 api_name: "zone".to_string(),
@@ -3076,6 +3178,7 @@ mod tests {
                 iac_type: IacType::String,
                 required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: true,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             },
         ];
         let comment = immutable_fields_comment(&resource);
@@ -3109,6 +3212,7 @@ mod tests {
                 iac_type: IacType::Object { name: "Config".into(), fields: vec![] },
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "config".to_string(),
@@ -3136,6 +3240,7 @@ mod tests {
                 iac_type: IacType::List(Box::new(IacType::Integer)),
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             read_mapping: std::collections::BTreeMap::new(),
         };
@@ -3230,6 +3335,7 @@ mod tests {
             default_value: None,
             enum_values: Some(vec!["free".into(), "pro".into()]),
             read_path: None, update_only: false,
+            noop: None,
         }];
         let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         assert!(yaml.contains("choices: [\"free\", \"pro\"]"));
@@ -3246,6 +3352,7 @@ mod tests {
             default_value: None,
             enum_values: Some(vec!["free".into(), "pro".into()]),
             read_path: None, update_only: false,
+            noop: None,
         }];
         let spec = build_argument_spec(&attrs, &BTreeMap::new());
         assert!(spec.contains("'choices': ['free', 'pro']"));
@@ -3265,6 +3372,7 @@ mod tests {
             default_value: None,
             enum_values: Some(vec!["a".into(), "b".into()]),
             read_path: None, update_only: false,
+            noop: None,
         }];
         let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         let choices_count = yaml.matches("choices:").count();
@@ -3322,6 +3430,7 @@ mod tests {
                 iac_type: IacType::Any,
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "data".to_string(),
@@ -3357,6 +3466,7 @@ mod tests {
                 iac_type: IacType::Set(Box::new(IacType::String)),
                 required: true, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             identity: IdentityInfo {
                 id_field: "labels".to_string(),
@@ -3964,6 +4074,7 @@ mod tests {
                 required: true, optional: false, computed: false, sensitive: false,
                 json_encoded: false, immutable: false,
                 default_value: None, enum_values: None, read_path: None, update_only: false,
+                noop: None,
             }],
             read_mapping: std::collections::BTreeMap::new(),
         };

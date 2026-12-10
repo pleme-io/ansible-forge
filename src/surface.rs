@@ -478,9 +478,14 @@ fn module_node(
     if let Some(r) = restrictions(&kwargs) {
         node.attrs.insert("constraints".into(), Attr::Restrictions { values: r });
     }
+    let noop = kwargs.get("noop").and_then(Value::as_object);
     for (opt, s) in spec {
         let Value::Object(s) = s else { return Err(format!("option {opt} is not a dict")) };
-        node.child("option", opt, option_node(s));
+        let mut option = option_node(s);
+        if let Some(marker) = noop.and_then(|n| n.get(opt)) {
+            option.attrs.insert("noop".into(), Attr::Info { value: marker.clone() });
+        }
+        node.child("option", opt, option);
     }
 
     if let Some(doc) = &doc {

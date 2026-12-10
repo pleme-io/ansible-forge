@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "cargo_lock_sha256": "503c1fce6f069a058f326a99ebe03d74399d55a2004ab0878525233ff661e6e4",
+  "cargo_lock_sha256": "27c93403460e778008a806c13d75e42e21c26e8d16e5199c6e40aba5937a4bc7",
   "manifest_sha256": {
-    "Cargo.toml": "40e9fabbd5c1d9afa6cc2639ed1a7b521b7834b185c8a915316b0ab4b3a0a44c"
+    "Cargo.toml": "507e76a7d76fa5aa8df663d8cda2933df7404fd83a9ec7b2b147982faa884244"
   },
   "target_resolves": {
     "base": {
@@ -10,7 +10,7 @@
         "runtime_dependencies": [
           {
             "name": "iac_forge",
-            "package_key": "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f",
+            "package_key": "iac-forge-0.2.3-63a442e5716a68816790651d4a5528503e0dc7ab",
             "kind": "normal",
             "features": [],
             "uses_default_features": true,
@@ -278,7 +278,7 @@
         "build_dependencies": [],
         "features": []
       },
-      "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f": {
+      "iac-forge-0.2.3-63a442e5716a68816790651d4a5528503e0dc7ab": {
         "runtime_dependencies": [
           {
             "name": "blake3",
@@ -2253,7 +2253,7 @@
     "hashbrown-0.17.2": {
       "edition": "2024"
     },
-    "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f": {
+    "iac-forge-0.2.3-63a442e5716a68816790651d4a5528503e0dc7ab": {
       "edition": "2024"
     },
     "indexmap-2.14.2": {
@@ -2389,7 +2389,7 @@
     }
   },
   "git_nar_sha256": {
-    "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f": "sha256-cSCk3YBU01v66fimvR6tKZNwZ+gpq91VBuHmtLb+e/w="
+    "iac-forge-0.2.3-63a442e5716a68816790651d4a5528503e0dc7ab": "sha256-h0r20XCvJ3tCaFk6GwxXUibA+kEWG969MtF3pP1Jjn4="
   },
   "flake_metadata": {}
 }
