@@ -785,7 +785,20 @@ fn test_value_for_type(ty: &IacType) -> String {
 /// Generate a YAML integration test for a resource.
 #[must_use]
 pub fn generate_test_playbook(resource: &IacResource, provider_name: &str) -> String {
+    render_test_playbook(resource, provider_name, None)
+}
+
+#[must_use]
+pub fn generate_test_playbook_fqcn(resource: &IacResource, provider_name: &str, namespace: &str) -> String {
+    render_test_playbook(resource, provider_name, Some(namespace))
+}
+
+fn render_test_playbook(resource: &IacResource, provider_name: &str, namespace: Option<&str>) -> String {
     let module_name = strip_provider_prefix(&resource.name, provider_name);
+    let task = namespace.map_or_else(
+        || module_name.to_string(),
+        |ns| format!("{ns}.{provider_name}.{module_name}"),
+    );
 
     let task_params: Vec<String> = resource
         .attributes
@@ -814,7 +827,7 @@ pub fn generate_test_playbook(resource: &IacResource, provider_name: &str) -> St
 
   tasks:
     - name: Create {module_name}
-      {module_name}:
+      {task}:
         state: present{params_block}
       register: create_result
 
@@ -824,12 +837,12 @@ pub fn generate_test_playbook(resource: &IacResource, provider_name: &str) -> St
           - create_result.changed
 
     - name: Create {module_name} (idempotent)
-      {module_name}:
+      {task}:
         state: present{params_block}
       register: idempotent_result
 
     - name: Delete {module_name}
-      {module_name}:
+      {task}:
         state: absent{params_block}
       register: delete_result
 

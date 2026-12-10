@@ -398,7 +398,8 @@ impl Backend for AnsibleBackend {
         provider: &IacProvider,
     ) -> Result<Vec<GeneratedArtifact>, IacForgeError> {
         let module_name = strip_provider_prefix(&resource.name, &provider.name);
-        let content = module_gen::generate_test_playbook(resource, &provider.name);
+        let content =
+            module_gen::generate_test_playbook_fqcn(resource, &provider.name, galaxy_namespace(provider));
         let path = format!(
             "tests/integration/targets/{}/tasks/main.yml",
             to_snake_case(module_name)
@@ -974,6 +975,15 @@ mod tests {
             .unwrap();
         assert!(out[0].content.contains("'aliases': ['OldName']"), "{}", out[0].content);
         assert!(out[0].content.contains("      aliases: [OldName]"), "{}", out[0].content);
+    }
+
+    #[test]
+    fn integration_playbooks_call_modules_by_fqcn() {
+        let out = AnsibleBackend::new()
+            .generate_test(&sample_resource(), &provider_with_namespace("drzln0"))
+            .unwrap();
+        assert!(out[0].content.contains("      drzln0.mycloud.instance:\n"), "{}", out[0].content);
+        assert!(!out[0].content.contains("\n      instance:\n"));
     }
 
     #[test]
