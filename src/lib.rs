@@ -8,6 +8,8 @@
 pub mod backend;
 pub mod client_helper;
 pub mod module_gen;
+#[cfg(feature = "surface")]
+pub mod surface;
 
 pub use backend::AnsibleBackend;
 pub use module_gen::AnsibleTypeExt;

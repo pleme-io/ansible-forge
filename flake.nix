@@ -5,5 +5,6 @@
 
   outputs = { substrate, ... }: substrate.rust.library {
     src = ./.;
+    tests.cargo.runs = [ { args = [ "--workspace" "--all-features" ]; } ];
   };
 }

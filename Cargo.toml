@@ -1,6 +1,6 @@
 [package]
 name = "ansible-forge"
-version = "0.1.11"
+version = "0.1.12"
 edition = "2024"
 rust-version = "1.89.0"
 description = "Ansible module generator from IaC forge IR"
@@ -16,12 +16,17 @@ keywords = ["ansible", "codegen", "iac", "module"]
 pedantic = "warn"
 
 [dependencies]
-iac-forge = "0.2.1"
+iac-forge = "0.2.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Used to read the per-backend `platform_config` table (e.g. the Galaxy
 # namespace override) shipped through `IacProvider.platform_config`.
 toml = "1"
+rustpython-parser = { version = "0.4", optional = true }
+serde_yaml = { version = "0.9", optional = true }
+
+[features]
+surface = ["dep:rustpython-parser", "dep:serde_yaml"]
 
 [dev-dependencies]
 pretty_assertions = "1.4.1"
@@ -29,6 +34,9 @@ tempfile = "3"
 # Direct access to the OpenAPI parser for the end-to-end TOML walk test.
 # iac-forge takes a &openapi_forge::Spec but doesn't re-export it.
 openapi-forge = "0.1.10"
+
+[patch.crates-io]
+iac-forge = { git = "https://github.com/pleme-io/iac-forge", rev = "3f9faaa673f809cdd981f641c4814d1a94b6f819" }
 
 [profile.release]
 codegen-units = 1
