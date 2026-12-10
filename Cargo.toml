@@ -1,6 +1,6 @@
 [package]
 name = "ansible-forge"
-version = "0.1.12"
+version = "0.1.13"
 edition = "2024"
 rust-version = "1.89.0"
 description = "Ansible module generator from IaC forge IR"
@@ -16,7 +16,7 @@ keywords = ["ansible", "codegen", "iac", "module"]
 pedantic = "warn"
 
 [dependencies]
-iac-forge = "0.2.2"
+iac-forge = "0.2.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Used to read the per-backend `platform_config` table (e.g. the Galaxy
@@ -36,7 +36,7 @@ tempfile = "3"
 openapi-forge = "0.1.10"
 
 [patch.crates-io]
-iac-forge = { git = "https://github.com/pleme-io/iac-forge", rev = "3f9faaa673f809cdd981f641c4814d1a94b6f819" }
+iac-forge = { git = "https://github.com/pleme-io/iac-forge", rev = "e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f" }
 
 [profile.release]
 codegen-units = 1

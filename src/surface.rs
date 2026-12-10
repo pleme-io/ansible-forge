@@ -50,10 +50,11 @@ pub fn extract(dir: &Path) -> Result<Surface, SurfaceError> {
     let mut root = Node::new();
     let mut findings = Vec::new();
 
+    let fragments = doc_fragments(dir, &name)?;
     let modules_dir = dir.join("plugins/modules");
     for (module_name, path) in python_files(&modules_dir)? {
         let source = fs::read_to_string(&path).map_err(|e| err(format!("{}: {e}", path.display())))?;
-        let node = module_node(&module_name, &source, &mut findings)
+        let node = module_node(&module_name, &source, &fragments, &mut findings)
             .map_err(|e| err(format!("{}: {e}", path.display())))?;
         root.child("module", &module_name, node);
     }
@@ -129,6 +130,32 @@ fn python_files_recursive(base: &Path, dir: &Path) -> Result<Vec<(String, PathBu
             let key = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join(".");
             if !key.ends_with("__init__") {
                 out.push((key, p));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn doc_fragments(dir: &Path, collection: &str) -> Result<BTreeMap<String, serde_yaml::Mapping>, SurfaceError> {
+    let mut out = BTreeMap::new();
+    for (name, path) in python_files(&dir.join("plugins/doc_fragments"))? {
+        let source = fs::read_to_string(&path).map_err(|e| err(format!("{}: {e}", path.display())))?;
+        let suite = ast::Suite::parse(&source, &name).map_err(|e| err(format!("{}: {e}", path.display())))?;
+        for stmt in &suite {
+            let Stmt::ClassDef(c) = stmt else { continue };
+            for inner in &c.body {
+                let Stmt::Assign(a) = inner else { continue };
+                let [Expr::Name(target)] = a.targets.as_slice() else { continue };
+                let Expr::Constant(k) = a.value.as_ref() else { continue };
+                let Constant::Str(text) = &k.value else { continue };
+                let doc: Yaml = serde_yaml::from_str(text).map_err(|e| err(format!("{}: {e}", path.display())))?;
+                let options = doc.get("options").and_then(Yaml::as_mapping).cloned().unwrap_or_default();
+                let key = if target.id.as_str() == "DOCUMENTATION" {
+                    format!("{collection}.{name}")
+                } else {
+                    format!("{collection}.{name}.{}", target.id.as_str().to_lowercase())
+                };
+                out.insert(key, options);
             }
         }
     }
@@ -403,7 +430,12 @@ fn restrictions(spec: &Map<String, Value>) -> Option<BTreeSet<String>> {
     (!out.is_empty()).then_some(out)
 }
 
-fn module_node(name: &str, source: &str, findings: &mut Vec<String>) -> Result<Node, String> {
+fn module_node(
+    name: &str,
+    source: &str,
+    fragments: &BTreeMap<String, serde_yaml::Mapping>,
+    findings: &mut Vec<String>,
+) -> Result<Node, String> {
     let m = scan(source, name)?;
     let (helper, keywords) = m.call.clone().ok_or("main() calls no known module entry point")?;
     let mut kwargs = Map::new();
@@ -452,7 +484,24 @@ fn module_node(name: &str, source: &str, findings: &mut Vec<String>) -> Result<N
     }
 
     if let Some(doc) = &doc {
-        cross_check(name, spec, doc.get("options"), &mut Vec::new(), findings);
+        let mut options = doc.get("options").and_then(Yaml::as_mapping).cloned().unwrap_or_default();
+        let extends: Vec<String> = match doc.get("extends_documentation_fragment") {
+            Some(Yaml::String(s)) => vec![s.clone()],
+            Some(Yaml::Sequence(v)) => v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+            _ => Vec::new(),
+        };
+        for fragment in &extends {
+            match fragments.get(fragment) {
+                Some(extra) => {
+                    for (k, v) in extra {
+                        options.entry(k.clone()).or_insert_with(|| v.clone());
+                    }
+                }
+                None if fragment.starts_with("ansible.builtin.") => {}
+                None => findings.push(format!("module:{name} extends unknown fragment {fragment}")),
+            }
+        }
+        cross_check(name, spec, Some(&Yaml::Mapping(options)), &mut Vec::new(), findings);
     } else {
         findings.push(format!("module:{name} has no DOCUMENTATION"));
     }
@@ -646,6 +695,25 @@ def main():
         supports_check_mode=True,
     ).exit_json(changed=False)
 "#;
+
+    #[test]
+    fn a_doc_fragment_documents_the_options_it_carries() {
+        let dir = tempfile::tempdir().unwrap();
+        let with_auth = MODULE
+            .replace("module: thing\n", "module: thing\nextends_documentation_fragment:\n  - x.y.auth\n")
+            .replace("    'mode':", "    'gateway_url': {'type': 'str'},\n    'mode':");
+        collection(dir.path(), &with_auth);
+        let s = extract(dir.path()).unwrap();
+        assert_eq!(s.findings.len(), 2, "{:?}", s.findings);
+        fs::create_dir_all(dir.path().join("plugins/doc_fragments")).unwrap();
+        fs::write(
+            dir.path().join("plugins/doc_fragments/auth.py"),
+            "class ModuleDocFragment(object):\n    DOCUMENTATION = r'''\noptions:\n  gateway_url:\n    type: str\n'''\n",
+        )
+        .unwrap();
+        let s = extract(dir.path()).unwrap();
+        assert!(s.findings.is_empty(), "{:?}", s.findings);
+    }
 
     #[test]
     fn a_chained_inline_ansible_module_call_is_read() {

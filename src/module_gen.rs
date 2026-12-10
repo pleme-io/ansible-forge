@@ -4,6 +4,8 @@
 //! Each generated module follows the standard Ansible module layout with
 //! `DOCUMENTATION`, `EXAMPLES`, `RETURN` docstrings, and a `main()` function.
 
+use std::collections::BTreeMap;
+
 use iac_forge::{
     IacAction, IacAttribute, IacDataSource, IacResource, IacType, strip_provider_prefix,
     to_snake_case,
@@ -186,13 +188,16 @@ fn escape_yaml_double_quoted_description(desc: &str) -> String {
 }
 
 /// Build a YAML `options:` block from attributes.
-fn build_options_yaml(attrs: &[IacAttribute]) -> String {
+fn build_options_yaml(attrs: &[IacAttribute], aliases: &BTreeMap<String, Vec<String>>) -> String {
     let mut lines = Vec::new();
     for attr in attrs {
         if !is_input_attr(attr) {
             continue;
         }
         lines.push(format!("    {}:", attr.canonical_name));
+        if let Some(a) = aliases.get(&attr.canonical_name).filter(|a| !a.is_empty()) {
+            lines.push(format!("      aliases: [{}]", a.join(", ")));
+        }
         lines.push(format!(
             "      description: \"{}\"",
             escape_yaml_double_quoted_description(&attr.description)
@@ -250,7 +255,7 @@ fn build_return_yaml(attrs: &[IacAttribute]) -> String {
 /// Build the Python `argument_spec` dict from attributes. Lines are
 /// indented 4 spaces because the helper-collapsed shape declares
 /// argument_spec at module scope, not inside `def main()`.
-fn build_argument_spec(attrs: &[IacAttribute]) -> String {
+fn build_argument_spec(attrs: &[IacAttribute], aliases: &BTreeMap<String, Vec<String>>) -> String {
     let mut entries = Vec::new();
     for attr in attrs {
         if !is_input_attr(attr) {
@@ -272,6 +277,10 @@ fn build_argument_spec(attrs: &[IacAttribute]) -> String {
         }
         if let Some(values) = effective_choices(attr) {
             parts.push(format!("'choices': [{}]", format_choices(values, '\'')));
+        }
+        if let Some(a) = aliases.get(&attr.canonical_name).filter(|a| !a.is_empty()) {
+            let quoted: Vec<String> = a.iter().map(|x| format!("'{x}'")).collect();
+            parts.push(format!("'aliases': [{}]", quoted.join(", ")));
         }
         entries.push(format!(
             "    '{}': {{{}}},",
@@ -480,13 +489,17 @@ struct ModuleFragments {
 
 impl ModuleFragments {
     fn from_attributes(attrs: &[IacAttribute]) -> Self {
+        Self::from_attributes_with(attrs, &BTreeMap::new())
+    }
+
+    fn from_attributes_with(attrs: &[IacAttribute], aliases: &BTreeMap<String, Vec<String>>) -> Self {
         // YAML safety: when there are no module-specific options the
         // raw build_options_yaml result is empty. The downstream
         // templates emit `options:\n{options_yaml}\n'''` -- an empty
         // body parses as `options: null`, which crashes antsibull-docs
         // with "argument of type 'NoneType' is not iterable". Emit
         // the explicit `{}` so the YAML always parses to a dict.
-        let raw_options = build_options_yaml(attrs);
+        let raw_options = build_options_yaml(attrs, aliases);
         let options_yaml = if raw_options.trim().is_empty() {
             "    {}".to_string()
         } else {
@@ -495,7 +508,7 @@ impl ModuleFragments {
         Self {
             options_yaml,
             return_yaml: build_return_yaml(attrs),
-            argument_spec: build_argument_spec(attrs),
+            argument_spec: build_argument_spec(attrs, aliases),
         }
     }
 }
@@ -511,7 +524,13 @@ pub fn generate_resource_module(
     namespace: &str,
     author: &str,
 ) -> String {
-    generate_resource_module_with(resource, provider_name, namespace, author, &[])
+    generate_resource_module_with(resource, provider_name, namespace, author, &ModuleExtras::default())
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ModuleExtras {
+    pub required_if: Vec<RequiredIf>,
+    pub aliases: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -547,11 +566,11 @@ pub fn generate_resource_module_with(
     provider_name: &str,
     namespace: &str,
     author: &str,
-    required_if: &[RequiredIf],
+    extras: &ModuleExtras,
 ) -> String {
     let module_name = strip_provider_prefix(&resource.name, provider_name);
     let description = resource.description.replace('"', "'");
-    let frags = ModuleFragments::from_attributes(&resource.attributes);
+    let frags = ModuleFragments::from_attributes_with(&resource.attributes, &extras.aliases);
 
     format_resource_python(
         resource,
@@ -561,7 +580,7 @@ pub fn generate_resource_module_with(
         namespace,
         provider_name,
         author,
-        &render_required_if(required_if),
+        &render_required_if(&extras.required_if),
     )
 }
 
@@ -591,9 +610,20 @@ pub fn generate_action_module(
     namespace: &str,
     author: &str,
 ) -> String {
+    generate_action_module_with(action, provider_name, namespace, author, &ModuleExtras::default())
+}
+
+#[must_use]
+pub fn generate_action_module_with(
+    action: &IacAction,
+    provider_name: &str,
+    namespace: &str,
+    author: &str,
+    extras: &ModuleExtras,
+) -> String {
     let module_name = strip_provider_prefix(&action.name, provider_name);
     let description = action.description.replace('"', "'");
-    let frags = ModuleFragments::from_attributes(&action.attributes);
+    let frags = ModuleFragments::from_attributes_with(&action.attributes, &extras.aliases);
     let header = PYTHON_HEADER;
     let options_yaml = &frags.options_yaml;
     let argspec_inner = compose_argspec_inner(None, &frags.argument_spec);
@@ -2757,7 +2787,7 @@ mod tests {
                 default_value: None, enum_values: None, read_path: None, update_only: false,
             },
         ];
-        let yaml = build_options_yaml(&attrs);
+        let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         assert!(yaml.contains("name:"), "required field should appear in options");
         assert!(yaml.contains("required: true"));
         assert!(!yaml.contains("auto_id:"), "computed-only field should be excluded from options");
@@ -2778,7 +2808,7 @@ mod tests {
             required: true, optional: false, computed: false, sensitive: true, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
         }];
-        let yaml = build_options_yaml(&attrs);
+        let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         assert!(
             !yaml.contains("no_log: true"),
             "build_options_yaml must not emit `no_log: true` (docs schema rejects)"
@@ -2796,7 +2826,7 @@ mod tests {
             required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
         }];
-        let yaml = build_options_yaml(&attrs);
+        let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         assert!(yaml.contains("type: list"));
         assert!(yaml.contains("elements: int"));
     }
@@ -2806,7 +2836,7 @@ mod tests {
         // build_options_yaml itself returns empty for no attrs. The
         // ModuleFragments::from_attributes wrapper substitutes `{}`
         // for the empty case (see module_fragments_empty_attrs_emits_braces).
-        let yaml = build_options_yaml(&[]);
+        let yaml = build_options_yaml(&[], &BTreeMap::new());
         assert!(yaml.is_empty());
     }
 
@@ -2907,7 +2937,7 @@ mod tests {
                 default_value: None, enum_values: None, read_path: None, update_only: false,
             },
         ];
-        let spec = build_argument_spec(&attrs);
+        let spec = build_argument_spec(&attrs, &BTreeMap::new());
         assert!(spec.contains("'host': {'type': 'str', 'required': True}"));
         assert!(spec.contains("'port': {'type': 'int'}"));
         assert!(spec.contains("'token': {'type': 'str', 'required': True, 'no_log': True}"));
@@ -2923,7 +2953,7 @@ mod tests {
             required: false, optional: false, computed: true, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
         }];
-        let spec = build_argument_spec(&attrs);
+        let spec = build_argument_spec(&attrs, &BTreeMap::new());
         assert!(spec.is_empty(), "computed-only field should not appear in argument_spec");
     }
 
@@ -2940,13 +2970,13 @@ mod tests {
             required: false, optional: false, computed: false, sensitive: false, json_encoded: false, immutable: false,
             default_value: None, enum_values: None, read_path: None, update_only: false,
         }];
-        let spec = build_argument_spec(&attrs);
+        let spec = build_argument_spec(&attrs, &BTreeMap::new());
         assert!(spec.contains("'choices': ['fast', 'slow']"));
     }
 
     #[test]
     fn build_argument_spec_empty_attrs() {
-        let spec = build_argument_spec(&[]);
+        let spec = build_argument_spec(&[], &BTreeMap::new());
         assert!(spec.is_empty());
     }
 
@@ -3188,7 +3218,7 @@ mod tests {
             enum_values: Some(vec!["free".into(), "pro".into()]),
             read_path: None, update_only: false,
         }];
-        let yaml = build_options_yaml(&attrs);
+        let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         assert!(yaml.contains("choices: [\"free\", \"pro\"]"));
     }
 
@@ -3204,7 +3234,7 @@ mod tests {
             enum_values: Some(vec!["free".into(), "pro".into()]),
             read_path: None, update_only: false,
         }];
-        let spec = build_argument_spec(&attrs);
+        let spec = build_argument_spec(&attrs, &BTreeMap::new());
         assert!(spec.contains("'choices': ['free', 'pro']"));
     }
 
@@ -3223,7 +3253,7 @@ mod tests {
             enum_values: Some(vec!["a".into(), "b".into()]),
             read_path: None, update_only: false,
         }];
-        let yaml = build_options_yaml(&attrs);
+        let yaml = build_options_yaml(&attrs, &BTreeMap::new());
         let choices_count = yaml.matches("choices:").count();
         assert_eq!(choices_count, 1, "choices should appear only once even with both IacType::Enum and enum_values");
     }

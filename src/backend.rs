@@ -144,6 +144,33 @@ fn runtime_yml(module_names: &[String], extras: &[String]) -> String {
     out
 }
 
+fn extras(provider: &IacProvider, module: &str) -> module_gen::ModuleExtras {
+    let aliases = provider
+        .platform_config
+        .get("ansible")
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get("aliases"))
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get(module))
+        .and_then(toml::Value::as_table)
+        .map(|t| {
+            t.iter()
+                .map(|(k, v)| {
+                    let names = v
+                        .as_array()
+                        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                        .unwrap_or_default();
+                    (k.clone(), names)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    module_gen::ModuleExtras {
+        required_if: required_if(provider, module),
+        aliases,
+    }
+}
+
 fn required_if(provider: &IacProvider, module: &str) -> Vec<module_gen::RequiredIf> {
     let rows = provider
         .platform_config
@@ -217,6 +244,62 @@ impl AnsibleBackend {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// Collection-level artifacts, with actions joining `action_groups.all`.
+    ///
+    /// # Errors
+    ///
+    /// Never fails today; the signature matches `Backend::generate_provider`.
+    pub fn generate_provider_with_actions(
+        &self,
+        provider: &IacProvider,
+        resources: &[IacResource],
+        data_sources: &[IacDataSource],
+        actions: &[IacAction],
+    ) -> Result<Vec<GeneratedArtifact>, IacForgeError> {
+        let namespace = galaxy_namespace(provider);
+        let collection_name = provider.name.as_str();
+
+        let mut module_names: Vec<String> = Vec::with_capacity(
+            resources.len() + data_sources.len() + actions.len(),
+        );
+        for r in resources {
+            let stripped = strip_provider_prefix(&r.name, &provider.name);
+            module_names.push(to_snake_case(stripped));
+        }
+        for d in data_sources {
+            let stripped = strip_provider_prefix(&d.name, &provider.name);
+            module_names.push(format!("{}_info", to_snake_case(stripped)));
+        }
+        for a in actions {
+            module_names.push(to_snake_case(strip_provider_prefix(&a.name, &provider.name)));
+        }
+        let extras = action_group_extras(provider);
+
+        Ok(vec![
+            GeneratedArtifact::new(
+                "plugins/module_utils/akeyless_client.py",
+                crate::client_helper::AKEYLESS_CLIENT_PY,
+                ArtifactKind::Metadata,
+            ),
+            GeneratedArtifact::new(
+                "galaxy.yml",
+                galaxy_yml(namespace, collection_name),
+                ArtifactKind::Metadata,
+            ),
+            GeneratedArtifact::new(
+                "meta/runtime.yml",
+                runtime_yml(&module_names, &extras),
+                ArtifactKind::Metadata,
+            ),
+            GeneratedArtifact::new("requirements.txt", REQUIREMENTS_TXT, ArtifactKind::Metadata),
+            GeneratedArtifact::new(
+                "README.md",
+                readme_md(namespace, collection_name),
+                ArtifactKind::Metadata,
+            ),
+        ])
+    }
 }
 
 impl std::fmt::Display for AnsibleBackend {
@@ -270,7 +353,7 @@ impl Backend for AnsibleBackend {
             &provider.name,
             namespace,
             author,
-            &required_if(provider, module_name),
+            &extras(provider, module_name),
         );
         let path = format!("plugins/modules/{}.py", to_snake_case(module_name));
 
@@ -306,52 +389,7 @@ impl Backend for AnsibleBackend {
         resources: &[IacResource],
         data_sources: &[IacDataSource],
     ) -> Result<Vec<GeneratedArtifact>, IacForgeError> {
-        // Collection-level files: bundled Python helper, galaxy metadata,
-        // runtime manifest (with action_groups.all so module_defaults
-        // works for the full surface), requirements, and a stub README.
-        let namespace = galaxy_namespace(provider);
-        let collection_name = provider.name.as_str();
-
-        // Build the module-name list (filename stems) that populates
-        // action_groups.all. Strip the provider prefix so e.g.
-        // `akeyless_role` becomes `role`. Data sources get the _info
-        // suffix Ansible expects.
-        let mut module_names: Vec<String> = Vec::with_capacity(
-            resources.len() + data_sources.len(),
-        );
-        for r in resources {
-            let stripped = strip_provider_prefix(&r.name, &provider.name);
-            module_names.push(to_snake_case(stripped));
-        }
-        for d in data_sources {
-            let stripped = strip_provider_prefix(&d.name, &provider.name);
-            module_names.push(format!("{}_info", to_snake_case(stripped)));
-        }
-        let extras = action_group_extras(provider);
-
-        Ok(vec![
-            GeneratedArtifact::new(
-                "plugins/module_utils/akeyless_client.py",
-                crate::client_helper::AKEYLESS_CLIENT_PY,
-                ArtifactKind::Metadata,
-            ),
-            GeneratedArtifact::new(
-                "galaxy.yml",
-                galaxy_yml(namespace, collection_name),
-                ArtifactKind::Metadata,
-            ),
-            GeneratedArtifact::new(
-                "meta/runtime.yml",
-                runtime_yml(&module_names, &extras),
-                ArtifactKind::Metadata,
-            ),
-            GeneratedArtifact::new("requirements.txt", REQUIREMENTS_TXT, ArtifactKind::Metadata),
-            GeneratedArtifact::new(
-                "README.md",
-                readme_md(namespace, collection_name),
-                ArtifactKind::Metadata,
-            ),
-        ])
+        self.generate_provider_with_actions(provider, resources, data_sources, &[])
     }
 
     fn generate_test(
@@ -382,7 +420,13 @@ impl Backend for AnsibleBackend {
         let namespace = galaxy_namespace(provider);
         let author = module_author(provider);
         let content =
-            module_gen::generate_action_module(action, &provider.name, namespace, author);
+            module_gen::generate_action_module_with(
+                action,
+                &provider.name,
+                namespace,
+                author,
+                &extras(provider, strip_provider_prefix(&action.name, &provider.name)),
+            );
         let path = format!("plugins/modules/{}.py", to_snake_case(module_name));
 
         Ok(vec![GeneratedArtifact::new(
@@ -896,6 +940,40 @@ mod tests {
             .generate_resource(&sample_resource(), &sample_provider())
             .unwrap();
         assert!(!plain[0].content.contains("required_if"));
+    }
+
+    #[test]
+    fn actions_join_the_all_action_group() {
+        let provider = sample_provider();
+        let action = IacAction {
+            name: "mycloud_rotate".to_string(),
+            description: String::new(),
+            category: String::new(),
+            endpoint: String::new(),
+            schema: String::new(),
+            response_schema: None,
+            mutating: true,
+            sensitive_response_fields: vec![],
+            attributes: vec![],
+            sdk_method: None,
+        };
+        let out = AnsibleBackend::new()
+            .generate_provider_with_actions(&provider, &[], &[], &[action])
+            .unwrap();
+        let runtime = out.iter().find(|a| a.path == "meta/runtime.yml").unwrap();
+        assert!(runtime.content.contains("- rotate"), "{}", runtime.content);
+    }
+
+    #[test]
+    fn aliases_from_platform_config_reach_spec_and_docs() {
+        let mut provider = sample_provider();
+        let table: toml::Value = toml::from_str("[aliases.instance]\ninstance_name = [\"OldName\"]\n").unwrap();
+        provider.platform_config.insert("ansible".to_string(), table);
+        let out = AnsibleBackend::new()
+            .generate_resource(&sample_resource(), &provider)
+            .unwrap();
+        assert!(out[0].content.contains("'aliases': ['OldName']"), "{}", out[0].content);
+        assert!(out[0].content.contains("      aliases: [OldName]"), "{}", out[0].content);
     }
 
     #[test]

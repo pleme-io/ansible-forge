@@ -1,16 +1,16 @@
 {
   "schema_version": 2,
-  "cargo_lock_sha256": "061ad8f98fa068aa32b48988d605c2de9c075d636a07b6692049b1dca20a6441",
+  "cargo_lock_sha256": "2a6f9b6d1be17d3ba134f65d6886080b35da3638c37f32ef1c650604df14187b",
   "manifest_sha256": {
-    "Cargo.toml": "5ab9860cddb3e9b549c9cee8537ac7e497d8188d1a7849eda80aeae2bf977e3f"
+    "Cargo.toml": "595b7f27926ff0786192a6eb4ec395dcf822471334c41e81c2646d794c3e84e4"
   },
   "target_resolves": {
     "base": {
-      "ansible-forge-0.1.12": {
+      "ansible-forge-0.1.13": {
         "runtime_dependencies": [
           {
             "name": "iac_forge",
-            "package_key": "iac-forge-0.2.2-3f9faaa673f809cdd981f641c4814d1a94b6f819",
+            "package_key": "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f",
             "kind": "normal",
             "features": [],
             "uses_default_features": true,
@@ -278,7 +278,7 @@
         "build_dependencies": [],
         "features": []
       },
-      "iac-forge-0.2.2-3f9faaa673f809cdd981f641c4814d1a94b6f819": {
+      "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f": {
         "runtime_dependencies": [
           {
             "name": "blake3",
@@ -2201,7 +2201,7 @@
     }
   },
   "per_crate": {
-    "ansible-forge-0.1.12": {
+    "ansible-forge-0.1.13": {
       "edition": "2024",
       "lib_target": {
         "name": "ansible_forge",
@@ -2253,7 +2253,7 @@
     "hashbrown-0.17.2": {
       "edition": "2024"
     },
-    "iac-forge-0.2.2-3f9faaa673f809cdd981f641c4814d1a94b6f819": {
+    "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f": {
       "edition": "2024"
     },
     "indexmap-2.14.2": {
@@ -2389,7 +2389,7 @@
     }
   },
   "git_nar_sha256": {
-    "iac-forge-0.2.2-3f9faaa673f809cdd981f641c4814d1a94b6f819": "sha256-XHeidjlmqt3DYwOST0hpaBGVYiNGW0leeKkAClIuSsM="
+    "iac-forge-0.2.3-e3bba7c39bf8352d3e9035d4d043ee2bc2db7c6f": "sha256-cSCk3YBU01v66fimvR6tKZNwZ+gpq91VBuHmtLb+e/w="
   },
   "flake_metadata": {}
 }
