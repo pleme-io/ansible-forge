@@ -243,6 +243,11 @@ fn call_in(e: &Expr) -> Option<(String, Vec<ast::Keyword>)> {
                 return Some((name, c.keywords.clone()));
             }
         }
+        if let Expr::Attribute(a) = c.func.as_ref() {
+            if let Some(found) = call_in(&a.value) {
+                return Some(found);
+            }
+        }
         for k in &c.keywords {
             if let Some(found) = call_in(&k.value) {
                 return Some(found);
@@ -624,6 +629,32 @@ if __name__ == '__main__':
         collection(new.path(), &MODULE.replace("'mode': {'type': 'str',", "'kind': {'aliases': ['mode'], 'type': 'str',"));
         let j = judge(&extract(old.path()).unwrap(), &extract(new.path()).unwrap(), &WIDENING);
         assert_eq!(j.verdict, Verdict::Superset, "{:?}", j.violations);
+    }
+
+    const CHAINED: &str = r#"DOCUMENTATION = r'''
+module: thing
+options:
+  dest:
+    type: path
+    required: true
+'''
+
+def main():
+    from ansible.module_utils.basic import AnsibleModule
+    AnsibleModule(
+        argument_spec={'dest': {'type': 'path', 'required': True}},
+        supports_check_mode=True,
+    ).exit_json(changed=False)
+"#;
+
+    #[test]
+    fn a_chained_inline_ansible_module_call_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        collection(dir.path(), CHAINED);
+        let s = extract(dir.path()).unwrap();
+        let m = &s.root.groups["module"]["thing"];
+        assert_eq!(m.attrs["check_mode"], Attr::Capability { value: true });
+        assert_eq!(m.groups["option"]["dest"].attrs["type"], Attr::Type { name: "path".into() });
     }
 
     #[test]

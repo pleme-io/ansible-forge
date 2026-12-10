@@ -366,6 +366,7 @@ fn render_sdk_update_kwargs(resource: &IacResource) -> String {
 }
 
 /// Format the Python source for a resource module from pre-built fragments.
+#[allow(clippy::too_many_arguments)]
 fn format_resource_python(
     resource: &IacResource,
     module_name: &str,
@@ -374,6 +375,7 @@ fn format_resource_python(
     namespace: &str,
     provider_name: &str,
     author: &str,
+    required_if_kwarg: &str,
 ) -> String {
     let state_spec = state_spec_entry();
     let header = PYTHON_HEADER;
@@ -456,7 +458,7 @@ def main():
         sdk_create=({create_class:?}, {create_method:?}),
 {sdk_update_kwargs}
         sdk_delete=({delete_class:?}, {delete_method:?}),
-        sdk_read=({read_class:?}, {read_method:?}),{read_key_kwarg}
+        sdk_read=({read_class:?}, {read_method:?}),{read_key_kwarg}{required_if_kwarg}
     )
 
 
@@ -509,6 +511,44 @@ pub fn generate_resource_module(
     namespace: &str,
     author: &str,
 ) -> String {
+    generate_resource_module_with(resource, provider_name, namespace, author, &[])
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequiredIf {
+    pub key: String,
+    pub value: String,
+    pub requirements: Vec<String>,
+    pub any: bool,
+}
+
+fn py_str(s: &str) -> String {
+    format!("{s:?}")
+}
+
+fn render_required_if(rows: &[RequiredIf]) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let rendered: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            let reqs: Vec<String> = r.requirements.iter().map(|q| py_str(q)).collect();
+            let any = if r.any { ", True" } else { "" };
+            format!("({}, {}, [{}]{any})", py_str(&r.key), py_str(&r.value), reqs.join(", "))
+        })
+        .collect();
+    format!("\n        required_if=[{}],", rendered.join(", "))
+}
+
+#[must_use]
+pub fn generate_resource_module_with(
+    resource: &IacResource,
+    provider_name: &str,
+    namespace: &str,
+    author: &str,
+    required_if: &[RequiredIf],
+) -> String {
     let module_name = strip_provider_prefix(&resource.name, provider_name);
     let description = resource.description.replace('"', "'");
     let frags = ModuleFragments::from_attributes(&resource.attributes);
@@ -521,6 +561,7 @@ pub fn generate_resource_module(
         namespace,
         provider_name,
         author,
+        &render_required_if(required_if),
     )
 }
 

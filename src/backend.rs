@@ -144,6 +144,33 @@ fn runtime_yml(module_names: &[String], extras: &[String]) -> String {
     out
 }
 
+fn required_if(provider: &IacProvider, module: &str) -> Vec<module_gen::RequiredIf> {
+    let rows = provider
+        .platform_config
+        .get("ansible")
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get("required_if"))
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get(module))
+        .and_then(toml::Value::as_array);
+    let text = |v: &toml::Value| match v {
+        toml::Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    rows.into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_array)
+        .filter_map(|row| {
+            Some(module_gen::RequiredIf {
+                key: text(row.first()?),
+                value: text(row.get(1)?),
+                requirements: row.get(2)?.as_array()?.iter().map(text).collect(),
+                any: row.get(3).and_then(toml::Value::as_bool).unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
 /// Read the `[platforms.ansible] action_group_extras = [...]` list
 /// from `provider.toml`. Empty when unset.
 fn action_group_extras(provider: &IacProvider) -> Vec<String> {
@@ -238,8 +265,13 @@ impl Backend for AnsibleBackend {
         let module_name = strip_provider_prefix(&resource.name, &provider.name);
         let namespace = galaxy_namespace(provider);
         let author = module_author(provider);
-        let content =
-            module_gen::generate_resource_module(resource, &provider.name, namespace, author);
+        let content = module_gen::generate_resource_module_with(
+            resource,
+            &provider.name,
+            namespace,
+            author,
+            &required_if(provider, module_name),
+        );
         let path = format!("plugins/modules/{}.py", to_snake_case(module_name));
 
         Ok(vec![GeneratedArtifact::new(
@@ -842,6 +874,28 @@ mod tests {
     fn galaxy_namespace_honors_platform_config_override() {
         let provider = provider_with_namespace("drzln0");
         assert_eq!(galaxy_namespace(&provider), "drzln0");
+    }
+
+    #[test]
+    fn required_if_from_platform_config_reaches_the_module() {
+        let mut provider = sample_provider();
+        let table: toml::Value = toml::from_str(
+            "[required_if]\ninstance = [[\"state\", \"present\", [\"a\", \"b\"], true]]\n",
+        )
+        .unwrap();
+        provider.platform_config.insert("ansible".to_string(), table);
+        let out = AnsibleBackend::new()
+            .generate_resource(&sample_resource(), &provider)
+            .unwrap();
+        assert!(
+            out[0].content.contains("required_if=[(\"state\", \"present\", [\"a\", \"b\"], True)],"),
+            "{}",
+            out[0].content
+        );
+        let plain = AnsibleBackend::new()
+            .generate_resource(&sample_resource(), &sample_provider())
+            .unwrap();
+        assert!(!plain[0].content.contains("required_if"));
     }
 
     #[test]
